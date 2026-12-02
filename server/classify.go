@@ -137,15 +137,23 @@ func splitConsensus(ds []Diff) (consensus, gas []Diff) {
 }
 
 // render reports a replay, compared with base's (nil if there was none). A
-// commit diverges when it changes a tx result or a block compared to its
-// base; gas-only changes pass, with their count in the summary.
+// PR diverges when it changes a tx result or a block compared to its base; a
+// push, when any tx result or block differs from the chain's. Gas-only
+// changes pass, with their count in the summary.
 func render(job *Job, r *Report, c Classification, reportURL string, base *Job) Outcome {
 	newConsensus, newGas := splitConsensus(c.New)
+	// What decides the outcome. A PR's divergences that its base has too are
+	// the base branch's to fix, so they don't flag the PR. A push is its
+	// branch's head: it diverges with any divergence, new or not.
+	consensus, gas := newConsensus, newGas
+	if job.Event == eventPush {
+		consensus, gas = splitConsensus(r.Diffs)
+	}
 
-	newResults := 0
-	for _, d := range newConsensus {
+	results := 0
+	for _, d := range consensus {
 		if d.Kind == "result" {
-			newResults++
+			results++
 		}
 	}
 
@@ -161,15 +169,18 @@ func render(job *Job, r *Report, c Classification, reportURL string, base *Job) 
 
 	out := Outcome{Outcome: outcomePass}
 	switch {
-	case len(newConsensus) > 0 && newResults == 0 && r.FirstAppHashMismatch > 0:
+	case len(consensus) > 0 && results == 0 && r.FirstAppHashMismatch > 0:
 		// E.g. a stdlib change: its source is in the state from genesis on.
 		out.Outcome = outcomeDiverges
 		out.Summary = fmt.Sprintf("Every tx result is the same, but the app hash differs from %s history", r.ChainID)
 	case len(newConsensus) > 0:
 		out.Outcome = outcomeDiverges
 		out.Summary = fmt.Sprintf("%d new divergence(s) from %s history", len(newConsensus), r.ChainID)
-	case len(newGas) > 0:
-		out.Summary = fmt.Sprintf("Same results; %d tx(s) use different gas", len(newGas))
+	case len(consensus) > 0: // a push whose divergences were all there before
+		out.Outcome = outcomeDiverges
+		out.Summary = fmt.Sprintf("%d divergence(s) from %s history, none new (all %s)", len(consensus), r.ChainID, inheritedSummary)
+	case len(gas) > 0:
+		out.Summary = fmt.Sprintf("Same results; %d tx(s) use different gas", len(gas))
 	default:
 		out.Summary = fmt.Sprintf("%s history replays identically (%d blocks)", r.ChainID, r.Blocks)
 		if len(c.Inherited) > 0 {
@@ -242,6 +253,11 @@ func render(job *Job, r *Report, c Classification, reportURL string, base *Job) 
 	// Listed apart, so each heading counts what the summary does.
 	writeDiffs(&s, "New divergences", newConsensus)
 	writeDiffs(&s, "New gas-only differences", newGas)
+	if job.Event == eventPush {
+		// They make it diverge, so they are listed too.
+		inheritedConsensus, _ := splitConsensus(c.Inherited)
+		writeDiffs(&s, "Divergences "+inherited, inheritedConsensus)
+	}
 	fixedConsensus, fixedGas := splitConsensus(c.Fixed)
 	writeDiffs(&s, "Fixed divergences", fixedConsensus)
 	writeDiffs(&s, "Fixed gas-only differences", fixedGas)

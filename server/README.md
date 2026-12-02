@@ -14,7 +14,7 @@ Replays gno.land mainnet's blocks since its last hardfork, from the state the ch
 | `/search?q=` | finds replays by PR number, branch, commit, PR title or GitHub URL (the search box on every page) |
 | `/queue` | pending replays, as JSON |
 
-A commit *diverges* when it would change a tx result or a block compared to its base branch; gas-only changes don't count, but their number is shown. Times are shown in the reader's time zone.
+A push *diverges* when a tx result or a block differs from the chain's; a PR, only when it would change one compared to its base branch (divergences the base has too are inherited, not the PR's). Gas-only changes don't count, but their number is shown. Times are shown in the reader's time zone.
 
 ## How a job runs
 
@@ -24,9 +24,9 @@ A commit *diverges* when it would change a tx result or a block compared to its 
 4. It copies the golden chain data (blockstore + state DBs, via reflinks) and the checkpoint (the application's and tm2's DBs at the last hardfork height) into the job dir, and runs the replay with `--resume` and `GNOROOT` set to the checkout (stdlibs are read from disk at runtime): it starts from the checkpoint and replays the golden copy's blocks after it.
 5. The report's diffs are classified against the replay of the commit it was based on (for a PR: the test merge's first parent, the base branch's commit it was merged into), when that replay has finished; until then, against the latest completed replay of the base branch, and the page says so. When that commit's replay finishes, the PR's replays merged into it are compared again. Only a replay that covered the same heights is a baseline: one from before checkpoints (from block 1) is none for a replay from a checkpoint, whose diffs it would turn into fixed or new ones. A push is compared with the branch's previous commit:
    - **new** — diverges here, not on the base
-   - **inherited** — diverges on the base too
+   - **inherited** — diverges on the base too (on a push's page: *already in* the previous commit)
    - **fixed** — diverges on the base, not here
-6. The result is stored: `/jobs/<id>` lists the new divergences first, then the fixed ones.
+6. The result is stored: `/jobs/<id>` lists the new divergences first, then, for a push, those already in the previous commit, then the fixed ones.
 
 On its first pass over a repo, the poller only records PRs that are already open (replaying the backlog would take days); branches are replayed, as the baselines PRs are compared against. To replay an older PR, or re-run anything:
 

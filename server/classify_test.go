@@ -97,14 +97,27 @@ func TestRender(t *testing.T) {
 	assert.Contains(t, out.Body, "| inherited from `master` |")
 
 	// A push is compared with its branch's previous replayed commit, not
-	// with "master": the page names that commit.
+	// with "master": the page names that commit. Unlike a PR, it diverges
+	// with divergences that commit had too: it is the branch's head.
 	push := &Job{Event: eventPush, Branch: "master"}
 	out = render(push, broken, classify(broken, broken), "", baseJob)
-	assert.Equal(t, "No new divergences (2 already in 87f0357fe)", out.Summary)
+	assert.Equal(t, outcomeDiverges, out.Outcome)
+	assert.Equal(t, "2 divergence(s) from gnoland-1 history, none new (all already in 87f0357fe)", out.Summary)
 	assert.Contains(t, out.Body, "| already in `87f0357fe` | 2 | 0 | 0 |")
 	assert.Contains(t, out.Body, "| fixed since `87f0357fe` |")
 	assert.Contains(t, out.Body, "Compared with the previous replayed commit of `master`, `87f0357fe` ([its replay](/jobs/4))")
+	assert.Contains(t, out.Body, "## Divergences already in `87f0357fe` (2)")
 	assert.NotContains(t, out.Body, "inherited from")
+
+	// Gas-only differences a push had before still pass, and are counted.
+	out = render(push, gasOnly, classify(gasOnly, gasOnly), "", baseJob)
+	assert.Equal(t, outcomePass, out.Outcome)
+	assert.Equal(t, "Same results; 1 tx(s) use different gas", out.Summary)
+
+	// An app-hash-only divergence a push had before still diverges.
+	out = render(push, appHash, classify(appHash, appHash), "", baseJob)
+	assert.Equal(t, outcomeDiverges, out.Outcome)
+	assert.Equal(t, "Every tx result is the same, but the app hash differs from gnoland-1 history", out.Summary)
 
 	// A replay that stopped at a block, or only changed validator updates,
 	// has no result diff and no app hash mismatch: it is not the benign
