@@ -122,7 +122,7 @@ gnoreplay replays gno.land mainnet's blocks since its last hardfork with each ch
 <details><summary>How it works, and how to read a result</summary>
 <ul>
 <li><span class="badge pass">pass</span> no transaction's result changes. Gas-only differences are listed, but pass: on their own, they change no outcome.</li>
-<li><span class="badge diverges">diverges</span> at least one transaction's result, or a block, differs from mainnet where the base branch's latest replay matches it. Divergences the base branch has too are counted as inherited, not new. After the first app hash mismatch, diffs may be consequences of earlier ones: read from the top.</li>
+<li><span class="badge diverges">diverges</span> at least one transaction's result, or a block, differs from mainnet where the replay it is compared with matches it: for a PR, its base branch's; for a push, its branch's previous replayed commit. Divergences that replay has too are not new: they are counted as inherited from the base branch, or already in the previous commit. After the first app hash mismatch, diffs may be consequences of earlier ones: read from the top.</li>
 <li><span class="badge error">error</span> the replay could not run (build or worker failure, timeout): nothing was checked.</li>
 <li><span class="badge superseded">superseded</span> a newer push came first, or the PR was closed.</li>
 <li><span class="badge skipped">skipped</span> the PR only changes files that can't affect the node (documentation, tests, CI, examples or tools). Pushes to branches are always replayed.</li>

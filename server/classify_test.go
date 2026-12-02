@@ -94,6 +94,17 @@ func TestRender(t *testing.T) {
 	out = render(job, broken, classify(broken, broken), "", nil)
 	assert.Equal(t, outcomePass, out.Outcome)
 	assert.Contains(t, out.Summary, "2 inherited from master")
+	assert.Contains(t, out.Body, "| inherited from `master` |")
+
+	// A push is compared with its branch's previous replayed commit, not
+	// with "master": the page names that commit.
+	push := &Job{Event: eventPush, Branch: "master"}
+	out = render(push, broken, classify(broken, broken), "", baseJob)
+	assert.Equal(t, "No new divergences (2 already in 87f0357fe)", out.Summary)
+	assert.Contains(t, out.Body, "| already in `87f0357fe` | 2 | 0 | 0 |")
+	assert.Contains(t, out.Body, "| fixed since `87f0357fe` |")
+	assert.Contains(t, out.Body, "Compared with the previous replayed commit of `master`, `87f0357fe` ([its replay](/jobs/4))")
+	assert.NotContains(t, out.Body, "inherited from")
 
 	// A replay that stopped at a block, or only changed validator updates,
 	// has no result diff and no app hash mismatch: it is not the benign

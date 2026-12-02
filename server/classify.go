@@ -149,6 +149,16 @@ func render(job *Job, r *Report, c Classification, reportURL string, base *Job) 
 		}
 	}
 
+	// What the counts are relative to: a PR's base branch, or a push's
+	// previous replayed commit, named by its SHA ("inherited from develop"
+	// on a push to develop would read as a comparison with itself).
+	inherited, fixed := "inherited from `"+job.Branch+"`", "fixed vs `"+job.Branch+"`"
+	inheritedSummary := "inherited from " + job.Branch
+	if job.Event == eventPush && base != nil {
+		inherited, fixed = "already in `"+shortSHA(base.SHA)+"`", "fixed since `"+shortSHA(base.SHA)+"`"
+		inheritedSummary = "already in " + shortSHA(base.SHA)
+	}
+
 	out := Outcome{Outcome: outcomePass}
 	switch {
 	case len(newConsensus) > 0 && newResults == 0 && r.FirstAppHashMismatch > 0:
@@ -163,7 +173,7 @@ func render(job *Job, r *Report, c Classification, reportURL string, base *Job) 
 	default:
 		out.Summary = fmt.Sprintf("%s history replays identically (%d blocks)", r.ChainID, r.Blocks)
 		if len(c.Inherited) > 0 {
-			out.Summary = fmt.Sprintf("No new divergences (%d inherited from %s)", len(c.Inherited), job.Branch)
+			out.Summary = fmt.Sprintf("No new divergences (%d %s)", len(c.Inherited), inheritedSummary)
 		}
 	}
 	if r.MissingResponses > 0 {
@@ -195,14 +205,17 @@ func render(job *Job, r *Report, c Classification, reportURL string, base *Job) 
 	}
 	row("**new**", c.New)
 	if !c.NoBaseline {
-		row("inherited from `"+job.Branch+"`", c.Inherited)
-		row("fixed vs `"+job.Branch+"`", c.Fixed)
+		row(inherited, c.Inherited)
+		row(fixed, c.Fixed)
 	}
 	s.WriteString("\n")
 	if job.ReplayNote != "" {
 		fmt.Fprintf(&s, "Replayed %s.\n\n", job.ReplayNote)
 	}
-	if base != nil {
+	switch {
+	case base != nil && job.Event == eventPush:
+		fmt.Fprintf(&s, "Compared with the previous replayed commit of `%s`, `%s` ([its replay](/jobs/%d)).\n\n", base.Branch, shortSHA(base.SHA), base.ID)
+	case base != nil:
 		fmt.Fprintf(&s, "Compared with `%s` at commit `%s` ([its replay](/jobs/%d)).\n\n", base.Branch, shortSHA(base.SHA), base.ID)
 	}
 	if job.BaseSHA != "" && (base == nil || base.SHA != job.BaseSHA) {
